@@ -61,7 +61,10 @@ int main(int argc, char** argv) {
             ++dest_filename;
         }
         if (read_map.find(dest_filename) == read_map.end()) {
-            std::cerr << "Don't know how to extract " << dest_filename << std::endl;
+            std::cerr << "Don't know how to extract \"" << dest_filename << "\"" << std::endl << "The files that I can extract are:" << std::endl;
+            for (auto it = read_map.begin(); it != read_map.end(); it++){
+                std::cerr << it->first << std::endl;
+            }
             exit(1);
         }
         read_map[dest_filename](src, dest);
@@ -76,7 +79,10 @@ int main(int argc, char** argv) {
             ++src_filename;
         }
         if (write_map.find(src_filename) == write_map.end()) {
-            std::cerr << "Don't know how to build " << src_filename << std::endl;
+            std::cerr << "Don't know how to build \"" << src_filename << "\"" << std::endl << "The files that I can build are:" << std::endl;
+            for (auto it = write_map.begin(); it != write_map.end(); it++){
+                std::cerr << it->first << std::endl;
+            }
             exit(1);
         }
         write_map[src_filename](src, dest);

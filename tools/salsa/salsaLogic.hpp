@@ -13,7 +13,18 @@ void salsa_logic_read(SalsaStream& src, SalsaPath& dest);
 void salsa_logic_write(SalsaPath& src, SalsaStream& dest);
 
 namespace logic {
-
+enum ParsedType {
+    none,
+    function,
+    command,
+    bracketCommand // TODO: Come up with a better name
+};
+struct ParsingResult {
+    ParsedType type = none;
+    std::string name;
+    std::string argument;
+    std::vector<std::shared_ptr<ParsingResult>> commandArguments;
+};
 struct ScriptHeader {
     ScriptHeader(u16 offset) : offset(offset) {}
 
@@ -47,6 +58,7 @@ struct BlockHeader {
 
 struct LogicBank {
     static std::unique_ptr<LogicBank> dump(SalsaStream* stream, uintptr_t offset);
+    static std::unique_ptr<LogicBank> load(SalsaStream& stream);
 
     auto nextGoodHeader(int cur) {
         return std::find_if(headers.begin() + cur + 1, headers.end(),

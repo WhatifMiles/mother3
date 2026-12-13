@@ -114,4 +114,8 @@ void salsa_logic_write(SalsaPath& src, SalsaStream& dest) {
     SalsaStream desc(src);
 
     dest << "FIXME" << std::endl;
+    std::cerr << "Reading logic salsa file" << std::endl;
+    auto bank = LogicBank::load(desc);
+    
+    
 }

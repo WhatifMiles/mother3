@@ -39,6 +39,183 @@ std::unique_ptr<LogicBank> LogicBank::dump(SalsaStream* stream, uintptr_t offset
 
     return bank;
 }
+std::string cleanLine(std::string line){
+    int i = 0;
+    std::string cleanedLine = "";
+    bool skipSpaces = true;
+    bool multilineComment = false;
+    while (i <= line.length()){
+        if (multilineComment){
+            if (line[i] == '*' && line[i+1] == '/') {
+                i ++;
+                multilineComment = false;
+            }
+            i++;
+            continue;
+        }
+        if (line[i] == '/' && line[i+1] == '*'){
+            multilineComment = true;
+            i += 2;
+            continue;
+        }
+        if (line[i] == '/' && line[i+1] == '/') break;
+        if (skipSpaces && (line[i] == ' ' || line[i] == '\t')) {
+            // Someone could just spam spaces or tabs on the beginning for accident, so in this case we advance and continue.
+            i++;
+            continue;
+        } else if (skipSpaces) {
+            skipSpaces = false;
+        }
+        if (line[i] == '(' || line[i] == ')' || line[i] == ',') skipSpaces = true;
+        cleanedLine += line[i];
+        i++;
+    }
+    return cleanedLine;
+}
+bool isNumber(std::string s){
+    std::string::iterator it = s.begin();
+    while (it != s.end() && (std::isdigit(*it) || *it == '-')) ++it;
+    return !s.empty() && it == s.end();
+}
+std::shared_ptr<ParsingResult> parse(std::string toClean){
+    std::string line = cleanLine(toClean);
+    int i = 0;
+    std::shared_ptr<ParsingResult> result = std::make_shared<ParsingResult>();
+    std::string temp = "";
+    while (i <= line.length()){
+        if (line[i] == ' ' && temp != "FALSE") {
+            if (result->type != none) {
+                exit(0);
+                break;
+            }
+            result->type = command;
+            result->name = temp;
+            temp = "";
+            i++;
+            while (i <= line.length()){
+                temp += line[i];
+                i++;
+            }
+            result->argument = temp;
+            break;
+        }
+        if (line[i] == '(') {
+            if (result->type != none) {
+                exit(0);
+                break;
+            }
+            result->type = bracketCommand;
+            result->name = temp;
+            temp = "";
+            int depth = 0;
+            i++;
+            std::cout << std::endl;
+            while (depth >= 0){
+                if (i > line.length()){
+                    // TODO: Error Handlying
+                    exit(0);
+                }
+                if (line[i] == '(') depth++;
+                if (line[i] == ')') depth--;
+                //if (depth < 0) temp += line[i];
+                if (((line[i] == ',' && depth == 0) || depth < 0) && temp.length() != 0) {
+                    std::cout << temp << " ";
+                    std::shared_ptr<ParsingResult> argResult;
+                    if (isNumber(temp)) {
+                        argResult = std::make_shared<ParsingResult>();
+                        argResult->type = command;
+                        argResult->name = "PUSH";
+                        argResult->argument = temp;
+                    } else if (temp.find("(") == std::string::npos) {
+                        argResult = std::make_shared<ParsingResult>();
+                        
+                    } else {
+                        argResult = parse(temp);
+                    }
+                    result->commandArguments.emplace_back(argResult);
+                    temp = "";
+                    i++;
+                    continue;
+                }
+                temp += line[i];
+
+                i++;
+            }
+            std::cout << std::endl;
+            result->argument = temp;
+        }
+        if (line[i] == ':'){
+            if (result->type != none) {
+                // TODO: Error Handlying
+                break;
+            }
+            // We are sure that the following code is a function
+            result->type = function;
+            result->name = temp;
+            temp = "";
+        }
+        temp += line[i];
+        i++;
+    }
+    if (result->type == none && temp.length() > 0){
+        result->type = command;
+        result->name = temp; 
+    }
+    return result;
+}
+
+static std::string getEnumName(const ParsedType& type) {
+    switch (type) {
+        case (function):
+            return "Function";
+        case (command):
+            return "Command";
+        case (bracketCommand):
+            return "BCommand";
+    }
+    return "None";
+}
+
+static void analyise(std::shared_ptr<ParsingResult> PR,int tab = 0) {
+    std::cout << std::string(tab, '\t') << getEnumName(PR->type) << "\t\t" << PR->name << std::endl;
+    switch (PR->type)
+    {
+    case (command):
+        std::cout << std::string(tab+1, '\t') << "Argument: \"" << PR->argument << "\"" << std::endl;
+        break;
+    case (bracketCommand):
+        std::cout << std::string(tab+1, '\t') << "Arguments: " << std::endl;
+        for (auto it = PR->commandArguments.begin(); it != PR->commandArguments.end(); ++it) {
+            analyise(*it,tab+2);
+        }
+        break;
+    default:
+        exit(0);
+        break;
+    }
+};
+
+std::unique_ptr<LogicBank> LogicBank::load(SalsaStream& stream) {
+    auto bank = std::make_unique<LogicBank>();
+    while (!stream.eof())
+    {
+        std::string line;
+        std::getline(stream,line);
+        std::shared_ptr<ParsingResult> result = parse(line);
+        if (result->type == function) {
+            //std::cout << line << std::endl;
+            //std::cout << "Following line function name: " << result->name << std::endl;
+        } else if (result->type == command) {
+            //std::cout << line << std::endl;
+            //std::cout << "Following line command name: \"" << result->name << "\" with arguments: \"" << result->argument <<"\"\n";
+        } else if (result->type == bracketCommand) {
+            std::cout << "Line: " << line << std::endl;
+            analyise(result);
+        }
+    }
+    
+    return std::unique_ptr<LogicBank>();
+}
 
 BlockHeader::BlockHeader(SalsaStream* stream) {
     start_script_headers = stream->read<u32>();
