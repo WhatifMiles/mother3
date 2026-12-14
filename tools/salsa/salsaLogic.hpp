@@ -17,12 +17,13 @@ enum ParsedType {
     none,
     function,
     command,
-    bracketCommand // TODO: Come up with a better name
+    extCommand, // Extended means that they take other commands as arguments, for example PUSH, LOAD_REG
+    bracketCommand // For commands that aren't extended but have brackets 
 };
 struct ParsingResult {
     ParsedType type = none;
     std::string name;
-    std::string argument;
+    std::vector<std::string> arguments;
     std::vector<std::shared_ptr<ParsingResult>> commandArguments;
 };
 struct ScriptHeader {

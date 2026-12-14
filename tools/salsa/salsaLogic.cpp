@@ -39,7 +39,7 @@ std::unique_ptr<LogicBank> LogicBank::dump(SalsaStream* stream, uintptr_t offset
 
     return bank;
 }
-std::string cleanLine(std::string line){
+static std::string cleanLine(std::string line){
     int i = 0;
     std::string cleanedLine = "";
     bool skipSpaces = true;
@@ -74,7 +74,7 @@ std::string cleanLine(std::string line){
 }
 bool isNumber(std::string s){
     std::string::iterator it = s.begin();
-    while (it != s.end() && (std::isdigit(*it) || *it == '-')) ++it;
+    while (it != s.end() && (std::isdigit(*it) || *it == '-' /* for negative values */)) ++it;
     return !s.empty() && it == s.end();
 }
 std::shared_ptr<ParsingResult> parse(std::string toClean){
@@ -96,7 +96,7 @@ std::shared_ptr<ParsingResult> parse(std::string toClean){
                 temp += line[i];
                 i++;
             }
-            result->argument = temp;
+            result->arguments.push_back(temp);
             break;
         }
         if (line[i] == '(') {
@@ -104,12 +104,13 @@ std::shared_ptr<ParsingResult> parse(std::string toClean){
                 exit(0);
                 break;
             }
-            result->type = bracketCommand;
+            
             result->name = temp;
+            // TODO: Unshitify this
+            result->type = (temp == "STORE_REG" /*Yes I am hardcoding this for now, I am a lazy ass chud*/ || std::find(math_cmd_names.begin(),math_cmd_names.end(),result->name) != math_cmd_names.end() || std::find(ext_cmd_names.begin(),ext_cmd_names.end(),result->name) != ext_cmd_names.end() ) ? extCommand : bracketCommand;
             temp = "";
             int depth = 0;
             i++;
-            std::cout << std::endl;
             while (depth >= 0){
                 if (i > line.length()){
                     // TODO: Error Handlying
@@ -119,16 +120,20 @@ std::shared_ptr<ParsingResult> parse(std::string toClean){
                 if (line[i] == ')') depth--;
                 //if (depth < 0) temp += line[i];
                 if (((line[i] == ',' && depth == 0) || depth < 0) && temp.length() != 0) {
-                    std::cout << temp << " ";
+                    if (result->type == bracketCommand) {
+                        result->arguments.push_back(temp);
+                        temp = "";
+                        i++;
+                        continue;
+                    } 
                     std::shared_ptr<ParsingResult> argResult;
                     if (isNumber(temp)) {
                         argResult = std::make_shared<ParsingResult>();
                         argResult->type = command;
                         argResult->name = "PUSH";
-                        argResult->argument = temp;
+                        argResult->arguments.push_back(temp);
                     } else if (temp.find("(") == std::string::npos) {
-                        argResult = std::make_shared<ParsingResult>();
-                        
+                        argResult = std::make_shared<ParsingResult>();                   
                     } else {
                         argResult = parse(temp);
                     }
@@ -141,8 +146,6 @@ std::shared_ptr<ParsingResult> parse(std::string toClean){
 
                 i++;
             }
-            std::cout << std::endl;
-            result->argument = temp;
         }
         if (line[i] == ':'){
             if (result->type != none) {
@@ -170,27 +173,40 @@ static std::string getEnumName(const ParsedType& type) {
             return "Function";
         case (command):
             return "Command";
+        case (extCommand):
+            return "ExtCommand";
         case (bracketCommand):
             return "BCommand";
     }
     return "None";
 }
-
+// Debug Code, designed to visualized the prased command
 static void analyise(std::shared_ptr<ParsingResult> PR,int tab = 0) {
-    std::cout << std::string(tab, '\t') << getEnumName(PR->type) << "\t\t" << PR->name << std::endl;
+    std::cout << std::string(tab, '\t') << getEnumName(PR->type) << ": \"" << PR->name << "\"" << std::endl;
     switch (PR->type)
     {
     case (command):
-        std::cout << std::string(tab+1, '\t') << "Argument: \"" << PR->argument << "\"" << std::endl;
+        if (PR->arguments.size() > 0) std::cout << std::string(tab+1, '\t') << "Argument: \"" << PR->arguments[0] << "\"" << std::endl;
         break;
     case (bracketCommand):
+        std::cout << std::string(tab+1, '\t') << "Arguments: ";
+        for (auto it = PR->arguments.begin(); it != PR->arguments.end(); ) {
+            std::cout << *it; 
+            it++;
+            if (it != PR->arguments.end()){
+                std::cout << ", ";
+            }
+        }
+        std::cout << std::endl;
+        break;
+    case (extCommand):
         std::cout << std::string(tab+1, '\t') << "Arguments: " << std::endl;
         for (auto it = PR->commandArguments.begin(); it != PR->commandArguments.end(); ++it) {
             analyise(*it,tab+2);
         }
         break;
     default:
-        exit(0);
+        //exit(0);
         break;
     }
 };
@@ -209,6 +225,9 @@ std::unique_ptr<LogicBank> LogicBank::load(SalsaStream& stream) {
             //std::cout << line << std::endl;
             //std::cout << "Following line command name: \"" << result->name << "\" with arguments: \"" << result->argument <<"\"\n";
         } else if (result->type == bracketCommand) {
+            std::cout << "Line: " << line << std::endl;
+            analyise(result);
+        } else if (result->type == extCommand) {
             std::cout << "Line: " << line << std::endl;
             analyise(result);
         }
